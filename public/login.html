@@ -1,7 +1,48 @@
-<!DOCTYPE HTML>
-<head>
-
-</head>
+<!DOCTYPE html>
+<html lang="sl">
+<head><meta charset="UTF-8"><title>StudyShare - prijava</title></head>
 <body>
-    <H1>DELA</H1>
+  <h1>StudyShare</h1>
+
+  <h2>Prijava</h2>
+  <input id="l-email" type="email" placeholder="E-pošta">
+  <input id="l-geslo" type="password" placeholder="Geslo">
+  <button onclick="prijava()">Prijava</button>
+
+  <h2>Registracija</h2>
+  <input id="r-username" placeholder="Uporabniško ime">
+  <input id="r-email" type="email" placeholder="E-pošta">
+  <input id="r-geslo" type="password" placeholder="Geslo (vsaj 6 znakov)">
+  <button onclick="registracija()">Registracija</button>
+
+  <p id="napaka" style="color:red"></p>
+
+  <script>
+    async function poslji(pot, telo) {
+      const r = await fetch(pot, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(telo),
+      });
+      const podatki = await r.json();
+      if (podatki.ok) window.location.href = '/main';
+      else document.getElementById('napaka').textContent = podatki.napaka;
+    }
+
+    function prijava() {
+      poslji('/api/login', {
+        email: document.getElementById('l-email').value,
+        password: document.getElementById('l-geslo').value,
+      });
+    }
+
+    function registracija() {
+      poslji('/api/register', {
+        username: document.getElementById('r-username').value,
+        email: document.getElementById('r-email').value,
+        password: document.getElementById('r-geslo').value,
+      });
+    }
+  </script>
 </body>
+</html>

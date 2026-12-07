@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head><meta charset="UTF-8"><title>StudyShare</title></head>
+<body>
+  <h1>Pozdravljeni, <span id="ime"></span></h1>
+  <button onclick="odjava()">Odjava</button>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    fetch('/api/me').then(r => r.json()).then(u => {
+      document.getElementById('ime').textContent = u.username;
+    });
+
+    const socket = io();
+    socket.on('connect', () => console.log('Socket povezan'));
+
+    async function odjava() {
+      await fetch('/api/logout', { method: 'POST' });
+      window.location.href = '/';
+    }
+  </script>
+</body>
+</html>
