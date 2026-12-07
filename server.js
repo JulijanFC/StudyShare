@@ -14,22 +14,55 @@ let database;
 
 //Povezava na lokalno MongoDB
 async function zagonBaze() {
-  const { MongoMemoryServer } = require('mongodb-memory-server');
-  const dbPath = path.join(__dirname, '.data', 'db');
-  fs.mkdirSync(dbPath, { recursive: true });
 
-  const mongod = await MongoMemoryServer.create({
-    instance: { dbPath, storageEngine: 'wiredTiger', port: 27018 },
-  });
-
-  const client = new MongoClient(mongod.getUri());
+  client = new MongoClient('mongodb://localhost:27017'); 
   await client.connect();
   database = client.db('StudyShare');
   console.log('MongoDB povezan');
 
+  //Ustvari kolekcije in indekse, če še ne obstajajo
+  const imena = ['Faculties', 'Subjects', 'Users', 'Materials', 'Comments', 'Ratings'];
+  const obstojece = (await database.listCollections().toArray()).map(c => c.name);
+  for (const ime of imena) { 
+    if (!obstojece.includes(ime)) await database.createCollection(ime);
+  }
+
+  await database.collection('Users').createIndex({ email: 1 }, { unique: true });
+  await database.collection('Users').createIndex({ username: 1 }, { unique: true });
+  await database.collection('Ratings').createIndex({ materialId: 1, userId: 1 }, { unique: true });
+  await database.collection('Comments').createIndex({ materialId: 1, createdAt: -1 });
+  await database.collection('Materials').createIndex({ subjectId: 1 });
+  await database.collection('Materials').createIndex({ tags: 1 });
+  await database.collection('Materials').createIndex({ title: 'text', description: 'text' });
+  console.log('Kolekcije in indeksi pripravljeni');
+
+  const ugasni = async () => {
+    await client.close();
+    await mongod.stop();
+    process.exit(0);
+  };
+  process.on('SIGINT', ugasni);
+  process.on('SIGTERM', ugasni);
 }
 
 zagonBaze();
+
+
+
+io.on('connection', (socket) => {
+  console.log('A client connected');
+  socket.emit('connection', null);
+
+    //tu not grejo socket sprejemi
+
+  socket.on('disconnect', () => {
+    console.log('Client disconnected');
+  });
+});
+
+
+
+
 
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
