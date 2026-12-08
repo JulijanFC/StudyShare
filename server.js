@@ -25,17 +25,16 @@ async function zagonBaze() {
   console.log('MongoDB povezan');
 
   //Ustvari kolekcije in indekse, če še ne obstajajo
-  const imena = ['Faculties', 'Subjects', 'Users', 'Materials', 'Comments', 'Ratings'];
+  const imena = ['Users', 'Materials'];
   const obstojece = (await database.listCollections().toArray()).map(c => c.name);
-  for (const ime of imena) { 
+  for (const ime of imena) {
     if (!obstojece.includes(ime)) await database.createCollection(ime);
   }
 
   await database.collection('Users').createIndex({ email: 1 }, { unique: true });
   await database.collection('Users').createIndex({ username: 1 }, { unique: true });
-  await database.collection('Ratings').createIndex({ materialId: 1, userId: 1 }, { unique: true });
-  await database.collection('Comments').createIndex({ materialId: 1, createdAt: -1 });
-  await database.collection('Materials').createIndex({ subjectId: 1 });
+  await database.collection('Materials').createIndex({ userId: 1 });
+  await database.collection('Materials').createIndex({ faculty: 1, subject: 1 });
   await database.collection('Materials').createIndex({ tags: 1 });
   await database.collection('Materials').createIndex({ title: 'text', description: 'text' });
   console.log('Kolekcije in indeksi pripravljeni');

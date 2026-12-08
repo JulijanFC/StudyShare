@@ -1,32 +1,89 @@
 <!DOCTYPE html>
 <html lang="sl">
-<head><meta charset="UTF-8"><title>StudyShare - prijava</title></head>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyShare - prijava</title>
+  <link rel="stylesheet" href="style.css">
+</head>
 <body>
-  <h1>StudyShare</h1>
+  
 
-  <h2>Prijava</h2>
-  <input id="l-email" type="email" placeholder="E-pošta">
-  <input id="l-geslo" type="password" placeholder="Geslo">
-  <button onclick="prijava()">Prijava</button>
+  <div class="main-container">
 
-  <h2>Registracija</h2>
-  <input id="r-username" placeholder="Uporabniško ime">
-  <input id="r-email" type="email" placeholder="E-pošta">
-  <input id="r-geslo" type="password" placeholder="Geslo (vsaj 6 znakov)">
-  <button onclick="registracija()">Registracija</button>
+    <div class="auth-card" id="authCard">
+      <h1 class="brand-title">StudyShare</h1>
+      <!-- Top switcher buttons -->
+      <div class="tab-header">
+        <div class="tab-indicator"></div>
+        <button type="button" class="tab-btn active" id="tabLogin" onclick="showLogin()">Prijava</button>
+        <button type="button" class="tab-btn" id="tabRegister" onclick="showRegister()">Registracija</button>
+      </div>
 
-  <p id="napaka" style="color:red"></p>
+      <!-- Sliding inner track -->
+      <div class="forms-track">
+        <!-- Login Form (Left) -->
+        <div class="form-panel">
+          <h2>Prijava</h2>
+          <input id="l-email" type="email" placeholder="E-pošta">
+          <input id="l-geslo" type="password" placeholder="Geslo">
+          <button type="button" class="submit-btn" onclick="prijava()">Prijava</button>
+        </div>
+
+        <!-- Register Form (Right) -->
+        <div class="form-panel">
+          <h2>Registracija</h2>
+          <input id="r-username" placeholder="Uporabniško ime">
+          <input id="r-email" type="email" placeholder="E-pošta">
+          <input id="r-geslo" type="password" placeholder="Geslo (vsaj 6 znakov)">
+          <button type="button" class="submit-btn" onclick="registracija()">Registracija</button>
+        </div>
+      </div>
+
+      <p id="napaka" aria-live="polite"></p>
+    </div>
+  </div>
+
+    
+  
 
   <script>
+    const authCard = document.getElementById('authCard');
+    const tabLogin = document.getElementById('tabLogin');
+    const tabRegister = document.getElementById('tabRegister');
+    const napakaEl = document.getElementById('napaka');
+
+    function showRegister() {
+      authCard.classList.add('show-register');
+      tabLogin.classList.remove('active');
+      tabRegister.classList.add('active');
+      napakaEl.textContent = '';
+    }
+
+    function showLogin() {
+      authCard.classList.remove('show-register');
+      tabRegister.classList.remove('active');
+      tabLogin.classList.add('active');
+      napakaEl.textContent = '';
+    }
+
     async function poslji(pot, telo) {
-      const r = await fetch(pot, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(telo),
-      });
-      const podatki = await r.json();
-      if (podatki.ok) window.location.href = '/main';
-      else document.getElementById('napaka').textContent = podatki.napaka;
+      napakaEl.textContent = '';
+      try {
+        const r = await fetch(pot, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(telo),
+        });
+        const podatki = await r.json();
+        if (podatki.ok) {
+          window.location.href = '/main';
+        } else {
+          napakaEl.textContent = podatki.napaka || 'Prišlo je do napake.';
+        }
+      } catch (err) {
+        napakaEl.textContent = 'Napaka pri povezavi s strežnikom.';
+      }
     }
 
     function prijava() {
