@@ -473,3 +473,194 @@ input {
     align-items: flex-start;
   }
 }
+
+
+
+
+/* ===== Obrazec za nalaganje (dodajte na konec main.css) ===== */
+
+.gumb-sekundarni {
+  background: var(--povrsina);
+  color: var(--besedilo);
+  border: 1px solid var(--rob);
+}
+
+.gumb-sekundarni:hover {
+  border-color: #d3c8b0;
+  background: var(--ozadje);
+}
+
+.gumb[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gumb-glavni[disabled]:hover {
+  background: var(--zlata-temna);
+}
+
+.nalaganje {
+  width: min(480px, calc(100% - 32px));
+  padding: 0;
+  border: 1px solid var(--rob);
+  border-radius: 16px;
+  background: var(--povrsina);
+  color: var(--besedilo);
+  box-shadow: 0 20px 60px rgba(60, 45, 15, 0.25);
+}
+
+.nalaganje::backdrop {
+  background: rgba(31, 27, 22, 0.45);
+}
+
+.nalaganje-obrazec {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px;
+}
+
+.nalaganje-glava {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.nalaganje-glava h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.zapri-gumb {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--besedilo-bled);
+  cursor: pointer;
+}
+
+.zapri-gumb:hover {
+  background: var(--ozadje);
+  color: var(--besedilo);
+}
+
+.zapri-gumb svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Polja obrazca */
+
+.polje {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.polje-oznaka {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.polje-pomoc {
+  font-size: 12px;
+  color: var(--besedilo-bled);
+}
+
+.polje select {
+  width: 100%;
+  height: 44px;
+  padding: 0 40px 0 12px;
+  border: 1px solid var(--rob);
+  border-radius: 10px;
+  background: var(--povrsina)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6459' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 12px center / 16px;
+  color: var(--besedilo);
+  font-size: 14px;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.polje select:hover:not(:disabled) {
+  border-color: #d3c8b0;
+}
+
+.polje select:focus-visible {
+  border-color: var(--zlata-temna);
+  outline: 2px solid var(--zlata-temna);
+  outline-offset: 0;
+}
+
+.polje select:disabled {
+  background-color: var(--ozadje);
+  color: var(--besedilo-bled);
+  cursor: not-allowed;
+}
+
+/* Izbira datoteke */
+
+.datoteka-vrstica {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.skrito-vnos {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.skrito-vnos:focus-visible + label {
+  outline: 2px solid var(--zlata-temna);
+  outline-offset: 2px;
+}
+
+.datoteka-vrstica .gumb {
+  flex-shrink: 0;
+}
+
+.datoteka-ime {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--besedilo-bled);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Sporočila in dejanja */
+
+.sporocilo {
+  min-height: 20px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.sporocilo-napaka {
+  color: #b3261e;
+}
+
+.sporocilo-uspeh {
+  color: #2e6b34;
+}
+
+.nalaganje-dejanja {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+}
