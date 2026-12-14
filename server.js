@@ -1,10 +1,11 @@
 
 const http = require('http');
-const fs = require('fs');
 const path = require('path');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
 const express = require('express');
 const { Server } = require('socket.io');
-const { MongoClient, ObjectId } = require('mongodb');
+const { MongoClient, ObjectId, GridFSBucket } = require('mongodb');
 const session = require('express-session');
 const { MongoStore } = require('connect-mongo');
 const bcrypt = require('bcryptjs');
@@ -29,6 +30,8 @@ if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
 let database;
 let client;
+// Datoteke zapiskov (GridFS), ista povezava kot ostale zbirke.
+let gridfs;
 
 // ==========================================
 // POVEZAVA Z BAZO
@@ -44,6 +47,8 @@ async function zagonBaze() {
   await client.connect();
 
   database = client.db('StudyShare');
+  // Ista baza; zbirki datoteke.files in datoteke.chunks nastaneta ob prvem zapisu.
+  gridfs = new GridFSBucket(database, { bucketName: 'datoteke' });
 
   console.log('MongoDB povezan');
 
@@ -123,10 +128,6 @@ async function zagonBaze() {
 // NALAGANJE DATOTEK
 // ==========================================
 
-const mapaUploads = path.join(__dirname, 'uploads');
-
-fs.mkdirSync(mapaUploads, { recursive: true });
-
 const DOVOLJENI_TIPI = {
   '.pdf': 'application/pdf',
   '.jpg': 'image/jpeg',
@@ -134,59 +135,11 @@ const DOVOLJENI_TIPI = {
   '.png': 'image/png'
 };
 
-// Varnostno čiščenje imen map.
-function varnoImeMape(ime) {
-  return ime
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9_-]/g, '_')
-    .replace(/_+/g, '_');
-}
-
 const upload = multer({
   // Imena datotek v UTF-8, da šumniki ne postanejo latin1.
   defParamCharset: 'utf8',
-  storage: multer.diskStorage({
-
-    destination: (req, file, cb) => {
-      try {
-        // Preverimo celotno hierarhijo še pred shranjevanjem.
-        const izbira = solstvo.preveri(podatkiSol, req.body);
-
-        if (izbira.napaka) {
-          const napaka = new Error(izbira.napaka);
-          napaka.izobrazevanje = true;
-          return cb(napaka);
-        }
-
-        // Mapa sledi verigi, preskočena polja (npr. fakulteta pri OŠ) se ne dodajo.
-        const deliMape = [izbira.stopnja];
-        if (izbira.fakulteta) deliMape.push(izbira.fakulteta);
-        if (izbira.smer) deliMape.push(izbira.smer);
-        deliMape.push(String(izbira.letnik), izbira.predmet);
-
-        const mapa = path.join(
-          mapaUploads,
-          ...deliMape.map(varnoImeMape)
-        );
-
-        fs.mkdirSync(mapa, { recursive: true });
-
-        cb(null, mapa);
-
-      } catch (e) {
-        cb(e);
-      }
-    },
-
-    filename: (req, file, cb) => {
-      cb(
-        null,
-        crypto.randomUUID() +
-        path.extname(file.originalname).toLowerCase()
-      );
-    }
-  }),
+  // V pomnilnik; v GridFS zapišemo šele, ko so preverjanja uspešna.
+  storage: multer.memoryStorage(),
 
   limits: {
     fileSize: 20 * 1024 * 1024,
@@ -206,6 +159,33 @@ const upload = multer({
   }
 });
 
+// Zapiše prejeto datoteko v GridFS in vrne njen id ter ime.
+function shraniDatoteko(datoteka) {
+  const koncnica = path.extname(datoteka.originalname).toLowerCase();
+  const ime = crypto.randomUUID() + koncnica;
+  // Gonilnik contentType ne shrani; tip je v metapodatkih datoteke.
+  const tok = gridfs.openUploadStream(ime, {
+    metadata: { contentType: DOVOLJENI_TIPI[koncnica] || datoteka.mimetype }
+  });
+
+  return pipeline(Readable.from(datoteka.buffer), tok).then(() => ({
+    id: tok.id,
+    ime,
+    koncnica
+  }));
+}
+
+// Pobriše datoteko iz GridFS, če shranjevanje zapiska spodleti.
+async function odstraniDatoteko(id) {
+  if (!id) return;
+
+  try {
+    await gridfs.delete(id);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
 // ==========================================
 // MULTER NAPAKE
 // ==========================================
@@ -219,7 +199,7 @@ function naloziDatoteko(req, res, next) {
         napaka = 'Datoteka je prevelika (največ 20 MB).';
       } else if (err.code === 'LIMIT_FILE_COUNT') {
         napaka = 'Naložite lahko samo eno datoteko.';
-      } else if (err.izobrazevanje || (err.message && err.message.includes('format'))) {
+      } else if (err.message && err.message.includes('format')) {
         napaka = err.message;
       }
 
@@ -1001,8 +981,15 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
 
         console.log('--- PREJEM DATOTEKE ---');
         console.log('REQ.BODY:', req.body);
-        console.log('REQ.FILE:', req.file);
+        console.log('REQ.FILE:', req.file && {
+          originalname: req.file.originalname,
+          mimetype: req.file.mimetype,
+          size: req.file.size
+        });
         console.log('Uporabnik:', req.session.userId);
+
+        let shranjena;
+        let vnos;
 
         try {
           // Ponovno preverimo verigo; snov je neobvezno besedilo.
@@ -1010,10 +997,6 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           const snov = String(req.body.snov || '').trim();
 
           if (izbira.napaka || !req.file || snov.length > 200) {
-            if (req.file) {
-              fs.unlink(req.file.path, () => {});
-            }
-
             return res.status(400).json({
               napaka: izbira.napaka || (snov.length > 200
                 ? 'Snov je predolga (največ 200 znakov).'
@@ -1026,12 +1009,12 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           });
 
           if (!uporabnik) {
-            fs.unlink(req.file.path, () => {});
-
             return res.status(401).json({
               napaka: 'Uporabnik ne obstaja.'
             });
           }
+
+          shranjena = await shraniDatoteko(req.file);
 
           // Podatki za MongoDB.
           const gradivo = {
@@ -1052,16 +1035,10 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
               .slice(0, -1)
               .join('.'),
 
-            fileName: req.file.filename,
+            fileName: shranjena.ime,
+            gridFsId: shranjena.id,
 
-            filePath: path.relative(
-              __dirname,
-              req.file.path
-            ).replace(/\\/g, '/'),
-
-            fileType: path.extname(
-              req.file.filename
-            ).slice(1),
+            fileType: shranjena.koncnica.slice(1),
 
             report: [],
             ratings: [],
@@ -1071,7 +1048,7 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
             uploadDate: new Date()
           };
 
-          const vnos = await database.collection('Materials').insertOne(gradivo);
+          vnos = await database.collection('Materials').insertOne(gradivo);
 
           // Eno obvestilo na sledilca: kdo je naložil kateri zapisek
           const sledilci = await database.collection('Users').find(
@@ -1096,9 +1073,8 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
         } catch (e) {
           console.error('Napaka pri shranjevanju gradiva:', e);
 
-          if (req.file) {
-            fs.unlink(req.file.path, () => {});
-          }
+          // Zapisek v Materials ni nastal, zato datoteka v GridFS ne sme ostati.
+          if (shranjena && !vnos) await odstraniDatoteko(shranjena.id);
 
           res.status(500).json({
             napaka: 'Napaka strežnika'
@@ -1513,15 +1489,18 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           _id: new ObjectId(req.params.id)
         });
 
-        if (!m?.filePath) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
+        if (!m) return res.status(404).json({ napaka: 'Zapisek ne obstaja' });
 
-        //Pot mora ostati znotraj mape uploads
-        const koren = path.resolve(mapaUploads);
-        const pot = path.resolve(__dirname, m.filePath);
-        const rel = path.relative(koren, pot);
+        // Stari zapiski so imeli datoteko na disku; brez GridFS je ni mogoče obnoviti.
+        const idDatoteke = m.gridFsId;
+        const dat = idDatoteke
+          ? await gridfs.find({ _id: idDatoteke }).limit(1).next()
+          : null;
 
-        if (rel.startsWith('..') || path.isAbsolute(rel) || !fs.existsSync(pot)) {
-          return res.status(404).json({ napaka: 'Datoteka na disku manjka' });
+        if (!dat) {
+          return res.status(404).json({
+            napaka: 'Datoteka ni shranjena. Zapisek je treba naložiti znova.'
+          });
         }
 
         const koncnica = '.' + String(m.fileType || '').toLowerCase();
@@ -1529,15 +1508,30 @@ if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
           (m.originalName || 'zapisek') + (koncnica.length > 1 ? koncnica : '')
         );
 
-        res.setHeader('Content-Type', DOVOLJENI_TIPI[koncnica] || 'application/octet-stream');
+        res.setHeader(
+          'Content-Type',
+          DOVOLJENI_TIPI[koncnica] || dat.metadata?.contentType || 'application/octet-stream'
+        );
+        res.setHeader('Content-Length', dat.length);
         res.setHeader(
           'Content-Disposition',
           `${req.query.prenesi ? 'attachment' : 'inline'}; filename*=UTF-8''${ime}`
         );
-        res.sendFile(pot);
+
+        const tok = gridfs.openDownloadStream(idDatoteke);
+        tok.on('error', (err) => {
+          console.error(err);
+          if (!res.headersSent) res.status(500).json({ napaka: 'Napaka strežnika' });
+          else res.destroy();
+        });
+        // Prekinjen prenos ne sme brati preostalih kosov iz baze.
+        res.on('close', () => {
+          if (!res.writableEnded) tok.destroy();
+        });
+        tok.pipe(res);
       } catch (e) {
         console.error(e);
-        res.status(500).json({ napaka: 'Napaka strežnika' });
+        if (!res.headersSent) res.status(500).json({ napaka: 'Napaka strežnika' });
       }
     });
 
